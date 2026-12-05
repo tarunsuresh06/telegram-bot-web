@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { staffReplyForUser, ticketAutoClosedText, ticketClosedText } from "@/lib/bot-texts";
+import { MAX_IMAGE_BYTES } from "@/lib/constants";
 import { displayUser, stamp } from "@/lib/format";
 import { imageExtension } from "@/lib/uploads";
 
@@ -26,6 +27,13 @@ describe("bot texts", () => {
     expect(stamp("2026-12-05T14:03:09.5+00:00")).toBe("05 Dec 2026, 14:03 UTC");
     expect(stamp(null)).toBe("—");
     expect(stamp("garbage")).toBe("garbage");
+  });
+});
+
+describe("image size limit", () => {
+  it("matches the 5 MB a file dialog shows", () => {
+    expect(MAX_IMAGE_BYTES).toBe(5 * 1024 * 1024);
+    expect(MAX_IMAGE_BYTES).toBeGreaterThan(5_000_000);
   });
 });
 

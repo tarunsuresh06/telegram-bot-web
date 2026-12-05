@@ -31,8 +31,12 @@ COPY --from=build --chown=node:node /src/.next/static ./.next/static
 
 # data/ is the bot's shared folder, mounted over this one. The node user has
 # uid 1000, the same as the bot's app user, so both can write there.
+# The process starts as root only long enough to give a mounted data volume to
+# uid 1000. The entrypoint then runs the server as that user.
+COPY scripts/docker-entrypoint.mjs /usr/local/bin/docker-entrypoint.mjs
 RUN mkdir -p /app/data/qr /app/data/proofs && chown -R node:node /app/data
 
-USER node
+USER root
 EXPOSE 3000
-CMD ["node", "server.js"]
+ENTRYPOINT ["node", "/usr/local/bin/docker-entrypoint.mjs"]
+CMD ["server.js"]

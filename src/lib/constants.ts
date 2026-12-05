@@ -58,5 +58,8 @@ export const LIMITS = {
 
 export const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,32}$/;
 
-export const MAX_IMAGE_BYTES = 5_000_000;
+// File dialogs label 1024-based sizes as "MB". 5_000_000 bytes is about 4.77 MB there,
+// so a file the dialog calls 4.8 MB was rejected as larger than 5 MB.
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const IMAGE_TOO_LARGE = "That image is larger than 5 MB.";
 export const IMAGE_ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
