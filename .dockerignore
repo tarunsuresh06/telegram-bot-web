@@ -1,0 +1,11 @@
+.git
+.next
+node_modules
+.env*
+!.env.example
+.e2e
+.drizzle-pull
+test-results
+playwright-report
+Dockerfile
+docker-compose.yml
