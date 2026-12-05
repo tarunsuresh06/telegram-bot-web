@@ -2,7 +2,7 @@ import "server-only";
 import { mkdir, realpath, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { MAX_IMAGE_BYTES } from "@/lib/constants";
+import { IMAGE_TOO_LARGE, MAX_IMAGE_BYTES } from "@/lib/constants";
 import { UserError } from "@/lib/data/errors";
 import { env } from "@/lib/env";
 
@@ -44,14 +44,28 @@ export function resolveStored(stored: string | null | undefined): string | null 
   return path.isAbsolute(value) ? value : path.join(env().filesRoot, value);
 }
 
+function asStorageError(error: unknown): UserError | null {
+  const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  if (code === "EACCES" || code === "EPERM" || code === "EROFS" || code === "ENOSPC") {
+    return new UserError("The server could not store that image. Check that the data folder is writable, then try again.");
+  }
+  return null;
+}
+
 /** Validates and writes an upload as `<dir>/<stem><ext>`. Returns the stored path. */
 export async function saveImage(data: Uint8Array, dir: string, stem: string): Promise<string> {
-  if (data.length > MAX_IMAGE_BYTES) throw new UserError("That image is larger than 5 MB.");
+  if (data.length > MAX_IMAGE_BYTES) throw new UserError(IMAGE_TOO_LARGE);
   const extension = imageExtension(data);
   if (!extension) throw new UserError("Upload a PNG, JPEG, GIF, or WebP image.");
-  await mkdir(dir, { recursive: true });
   const file = path.join(dir, `${stem}${extension}`);
-  await writeFile(file, data);
+  try {
+    await mkdir(dir, { recursive: true });
+    await writeFile(file, data);
+  } catch (error) {
+    const storage = asStorageError(error);
+    if (storage) throw storage;
+    throw error;
+  }
   return toStoredPath(file);
 }
 

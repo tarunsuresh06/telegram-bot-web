@@ -23,11 +23,13 @@ const nextConfig: NextConfig = {
     ],
   },
   experimental: {
+    // QR and proof uploads go through Server Actions. Each image may be 5 MiB.
+    // The request limit is a byte count so a valid image cannot fall through to
+    // Next's 1 MB default, which the error page used to report as "over 5 MB".
     serverActions: {
-      // QR and proof uploads go through Server Actions. Images are capped at
-      // 5 MB, and the old panel allowed 6 MiB for the whole request.
-      bodySizeLimit: "6mb",
+      bodySizeLimit: 8 * 1024 * 1024,
     },
+    proxyClientMaxBodySize: 8 * 1024 * 1024,
   },
   turbopack: {
     rules: {
