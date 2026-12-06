@@ -11,7 +11,7 @@ services:
     ports:
       - "${WEB_PORT:-8080}:3000"
     volumes:
-      # The bot's data folder. The bot mounts the same directory at /app/data.
+      # Legacy uploads only. New media lives in MinIO.
       - ${BOT_DATA_DIR:-../telegram-bot/data}:/app/data
     extra_hosts:
       - "host.docker.internal:host-gateway"

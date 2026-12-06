@@ -14,7 +14,16 @@ The shop runs as three separate services:
 
 The bot repo owns the database schema. The bot applies its Alembic migrations every time it starts. This panel never creates or changes tables. When the panel starts, it reads `alembic_version` and compares it with `EXPECTED_SCHEMA_REVISION` in `src/lib/db/revision.ts`. If they differ, the panel exits with a message, so start the bot first on a new database.
 
-The two services also share the bot's `data/` folder. The panel saves UPI QR images in `data/qr/` and proof images in `data/proofs/`. The bot reads them from there and saves payment screenshots next to them. Paths are stored in the database relative to the bot's project folder, for example `data/qr/upi-1.png`. `FILES_ROOT` tells the panel where that folder is.
+The panel stores new QR and proof images in a private MinIO bucket. PostgreSQL holds references such as `s3:qr/<id>.png`. The panel serves previews through its authenticated media routes, and the bot reads the same objects to send them on Telegram. This uses the existing database schema.
+
+### Configure MinIO in Dokploy
+
+1. Provision MinIO with persistent storage and create a private bucket, for example `telegram-media`.
+2. Set `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and optionally `S3_REGION` (defaults to `us-east-1`) on both apps. Use the S3 API endpoint reachable from the containers, commonly port 9000. Prefer a private network or HTTPS. Give the apps bucket-scoped credentials with read, write and delete access to their media prefixes.
+3. Deploy the updated bot first so it can read object references. Then deploy the panel and verify a QR replacement and a proof upload in both the panel and Telegram.
+4. Keep the original data mounts while rows still reference local images. Re-upload legacy QR and proof images from the panel if you want to move them into MinIO. Existing payment screenshots stay where they were archived. Back up the bucket alongside PostgreSQL.
+
+Use a dedicated test bucket and export the same S3 variables when running the browser tests that upload images.
 
 ## Setup
 
@@ -29,7 +38,7 @@ Edit `.env.local`:
 
 - `DATABASE_URL`: the bot's PostgreSQL database.
 - `SESSION_SECRET`: at least 32 characters, for example from `openssl rand -hex 32`. It signs the login cookie, so changing it signs everyone out.
-- `FILES_ROOT`: the bot's project folder, for example `../telegram-bot`. Images go in `$FILES_ROOT/data` unless `DATA_DIR` says otherwise.
+- `FILES_ROOT` and `DATA_DIR`: optional locations for reading legacy uploads.
 - `BOT_TOKEN` (optional): the bot's token. Support replies and close notices are then sent the moment staff press the button. Without it they wait in the database and the bot sends them within about a minute.
 - `BOT_USERNAME` (optional): shown in the `/groupid@<username>` hints. Defaults to `weekndsupport_bot`.
 - `INSECURE_COOKIES` (optional): in production the login cookie is Secure, so browsers only send it over HTTPS or to `localhost`. Set `1` only to serve the panel over plain http on another address.
@@ -51,7 +60,7 @@ docker compose up -d --build
 ```
 
 - The panel listens on port 8080. Set `WEB_PORT` to change it.
-- The bot's `data/` folder is mounted at `/app/data`. The default is `../telegram-bot/data`. Set `BOT_DATA_DIR` if the bot's folder is elsewhere. The bot's container mounts the same folder.
+- Compose mounts the bot's original `data/` directory for legacy uploads. Set `BOT_DATA_DIR` if it lives elsewhere.
 - Both images run as uid 1000, so both can write to that folder.
 
 The image sets `FILES_ROOT=/app`, the same as the bot's image, so stored paths resolve the same way in both containers.

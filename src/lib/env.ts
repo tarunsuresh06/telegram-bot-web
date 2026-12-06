@@ -11,7 +11,7 @@ const schema = z.object({
     .trim()
     .min(32, "SESSION_SECRET must be at least 32 characters. Generate one with: openssl rand -base64 32"),
   // The bot's project root. File paths stored in the database are relative to it.
-  FILES_ROOT: z.string().trim().min(1, "FILES_ROOT is required. Point it at the bot's project folder."),
+  FILES_ROOT: z.string().trim().optional(),
   DATA_DIR: z.string().trim().optional(),
   BOT_TOKEN: z.string().trim().optional(),
   BOT_USERNAME: z.string().trim().optional(),
@@ -38,7 +38,7 @@ export function env(): Env {
     throw new Error(`Invalid environment.\n${problems.join("\n")}`);
   }
   const values = parsed.data;
-  const filesRoot = path.resolve(values.FILES_ROOT);
+  const filesRoot = path.resolve(values.FILES_ROOT || ".");
   const dataDir = values.DATA_DIR ? path.resolve(filesRoot, values.DATA_DIR) : path.join(filesRoot, "data");
   cached = {
     databaseUrl: values.DATABASE_URL,

@@ -1,17 +1,25 @@
 import "server-only";
-import { mkdir, realpath, stat, unlink, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import path from "node:path";
 
 import { IMAGE_TOO_LARGE, MAX_IMAGE_BYTES } from "@/lib/constants";
 import { UserError } from "@/lib/data/errors";
 import { env } from "@/lib/env";
 
-// Port of bot/web/uploads.py. Files live in the bot's data folder, and the
-// database stores their paths relative to the bot's project root (FILES_ROOT),
-// e.g. data/qr/upi-3.png, which is how the bot resolves them.
+import { mediaStorage } from "@/lib/media-storage";
 
-export const qrDir = () => path.join(env().dataDir, "qr");
-export const proofsDir = () => path.join(env().dataDir, "proofs");
+export type ImageFolder = "qr" | "proofs";
+
+const OBJECT_REFERENCE = /^s3:((qr|proofs)\/[a-zA-Z0-9_-]+\.(?:png|jpe?g|gif|webp))$/;
+const TYPES: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+};
 
 /** The image type from its first bytes. The name and declared type are ignored. */
 export function imageExtension(data: Uint8Array): string | null {
@@ -29,77 +37,80 @@ function isInside(child: string, parent: string): boolean {
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
-/** The value stored in the database for a file on disk. */
-export function toStoredPath(file: string): string {
-  const { filesRoot } = env();
-  const resolved = path.resolve(file);
-  if (!isInside(resolved, filesRoot)) return resolved;
-  return path.relative(filesRoot, resolved).split(path.sep).join("/");
+function objectKey(stored: string, folder?: ImageFolder): string | null {
+  const match = OBJECT_REFERENCE.exec(stored);
+  return match && (!folder || match[2] === folder) ? match[1] : null;
 }
 
-/** The file a stored value points at. */
-export function resolveStored(stored: string | null | undefined): string | null {
-  const value = stored?.trim();
-  if (!value) return null;
-  return path.isAbsolute(value) ? value : path.join(env().filesRoot, value);
-}
-
-function asStorageError(error: unknown): UserError | null {
-  const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
-  if (code === "EACCES" || code === "EPERM" || code === "EROFS" || code === "ENOSPC") {
-    return new UserError("The server could not store that image. Check that the data folder is writable, then try again.");
-  }
-  return null;
-}
-
-/** Validates and writes an upload as `<dir>/<stem><ext>`. Returns the stored path. */
-export async function saveImage(data: Uint8Array, dir: string, stem: string): Promise<string> {
+/** Each replacement gets a new key, so the old image survives until the database update. */
+export async function saveImage(data: Uint8Array, folder: ImageFolder): Promise<string> {
   if (data.length > MAX_IMAGE_BYTES) throw new UserError(IMAGE_TOO_LARGE);
   const extension = imageExtension(data);
   if (!extension) throw new UserError("Upload a PNG, JPEG, GIF, or WebP image.");
-  const file = path.join(dir, `${stem}${extension}`);
+  const key = `${folder}/${randomUUID()}${extension}`;
   try {
-    await mkdir(dir, { recursive: true });
-    await writeFile(file, data);
+    const { client, bucket } = mediaStorage();
+    await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: data, ContentType: TYPES[extension] }));
   } catch (error) {
-    const storage = asStorageError(error);
-    if (storage) throw storage;
-    throw error;
+    console.error("Could not upload media to object storage.", error);
+    throw new UserError("The server could not store that image. Check the object storage configuration, then try again.");
   }
-  return toStoredPath(file);
+  return `s3:${key}`;
 }
 
 export async function fileExists(stored: string | null | undefined): Promise<boolean> {
-  const file = resolveStored(stored);
-  if (!file) return false;
+  if (!stored) return false;
+  const key = objectKey(stored);
+  if (!key) return Boolean(await legacyFile(stored));
   try {
-    return (await stat(file)).isFile();
+    const { client, bucket } = mediaStorage();
+    await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    return true;
   } catch {
     return false;
   }
 }
 
-/** The real path of a stored file, only when it is a file inside `allowedDir`. */
-export async function resolvedFile(stored: string | null | undefined, allowedDir: string): Promise<string | null> {
-  const file = resolveStored(stored);
-  if (!file) return null;
+async function legacyFile(stored: string, folder?: ImageFolder): Promise<string | null> {
+  if (stored.startsWith("s3:")) return null;
+  const { filesRoot, dataDir } = env();
+  const file = path.resolve(filesRoot, stored);
   try {
-    const [real, root] = await Promise.all([realpath(file), realpath(allowedDir)]);
-    if (!isInside(real, root) || !(await stat(real)).isFile()) return null;
-    return real;
+    const [real, root] = await Promise.all([realpath(file), realpath(folder ? path.join(dataDir, folder) : dataDir)]);
+    return isInside(real, root) && (await stat(real)).isFile() ? real : null;
   } catch {
     return null;
   }
 }
 
-/** Deletes a stored file, but only inside `allowedDir`. Missing files are ignored. */
-export async function deleteStoredFile(stored: string | null | undefined, allowedDir: string): Promise<void> {
-  const file = await resolvedFile(stored, allowedDir);
-  if (!file) return;
+export async function loadImage(stored: string | null, folder: ImageFolder) {
+  if (!stored) return null;
+  const key = objectKey(stored, folder);
   try {
-    await unlink(file);
-  } catch {
-    // Already gone.
+    if (key) {
+      const { client, bucket } = mediaStorage();
+      const { Body } = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      if (!Body) return null;
+      return { data: await Body.transformToByteArray(), type: TYPES[path.extname(key)] };
+    }
+    const file = await legacyFile(stored, folder);
+    if (!file) return null;
+    return { data: await readFile(file), type: TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream" };
+  } catch (error) {
+    const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+    if (key && status !== 404) console.error("Could not read media from object storage.", error);
+    return null;
+  }
+}
+
+export async function deleteStoredFile(stored: string | null, folder: ImageFolder): Promise<void> {
+  const key = stored && objectKey(stored, folder);
+  if (!key) return;
+  try {
+    const { client, bucket } = mediaStorage();
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  } catch (error) {
+    console.warn("Could not delete unreferenced media.", key, error);
   }
 }
 
