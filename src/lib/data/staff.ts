@@ -1,5 +1,4 @@
 import "server-only";
-import { isMainAdmin } from "@/lib/archive";
 import { count, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
@@ -75,7 +74,6 @@ export async function setStaffPassword(staffId: number, passwordHash: string): P
 }
 
 export async function deleteStaff(staffId: number): Promise<void> {
-  if (isMainAdmin(staffId)) throw new UserError("The Main Admin account cannot be removed.");
   await db().transaction(async (tx) => {
     const [all] = await tx.select({ total: count() }).from(staff);
     if (Number(all?.total ?? 0) <= 1) throw new UserError("The last staff account cannot be removed.");

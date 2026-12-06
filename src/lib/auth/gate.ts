@@ -2,7 +2,6 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 
-import { finishResetMedia } from "@/lib/reset-media";
 import { countStaff, getStaff } from "@/lib/data/staff";
 import { shopIsOpen } from "@/lib/data/settings";
 import type { StaffAccount } from "@/lib/data/types";
@@ -40,10 +39,7 @@ export async function gate(area: Area): Promise<StaffAccount | null> {
   // prerendered at build time (a redirect would be frozen into the build).
   await connection();
   if ((await countStaff()) === 0) {
-    if (area === "setup") {
-      await finishResetMedia();
-      return null;
-    }
+    if (area === "setup") return null;
     redirect("/setup");
   }
   if (area === "setup") redirect("/login");
