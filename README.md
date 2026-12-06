@@ -109,3 +109,15 @@ pnpm test:e2e
 - `src/lib/uploads.ts`: image checks and the shared `data/` folder.
 - `src/lib/telegram.ts`: sends support replies directly when `BOT_TOKEN` is set.
 - `src/components/`: shared UI. `ui/` holds the shadcn/ui components.
+
+## Content archive and Danger Zone
+
+Deploy with the bot's Alembic revision 0003 and enable its archive service. Both services must use the same database and private MinIO bucket. Set MAIN_ADMIN_STAFF_ID to the numeric panel account ID shown on **Staff** and restart the web service. Telegram payment-review IDs are separate.
+
+**Content archive** lets signed-in staff view posts by group, add text or attachments, edit captions, replace files, and delete archived posts. The panel accepts attachments up to 7 MiB per upload. The Telegram worker handles larger source media independently. Changes affect future restores.
+
+For a full restore, create an empty replacement group, add the bot and archive account with invite permissions, and wait for both history scans. In the source group's archive select the replacement and confirm **Restore all posts**. Refresh the page for status. Failed jobs can be retried by the Main Admin.
+
+**Danger Zone** is available to the Main Admin on the content page. Reset requires the current password and the phrase RESET ALL DATA. The reset removes shop, purchase, group, ticket, staff, and archive data, including archived media, payment screenshots, proofs, and QR images. It deletes object versions and delete markers under the application's four MinIO prefixes and legacy files in the shared bot data directory. Use dedicated application prefixes and grant the panel permission to list and delete object versions. Existing messages in Telegram remain outside the application's storage.
+
+After reset, setup resumes any interrupted media cleanup before accepting a new account. Staff IDs continue increasing so existing session cookies cannot authenticate as newly created accounts. Set MAIN_ADMIN_STAFF_ID to the new owner's ID after setup. The archive skips Telegram history predating the reset.

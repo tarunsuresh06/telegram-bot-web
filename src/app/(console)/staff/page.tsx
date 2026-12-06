@@ -44,7 +44,7 @@ export default async function StaffPage() {
                         {account.username.slice(0, 1)}
                       </div>
                       <div>
-                        <strong>{account.username}</strong>
+                        <strong>{account.username}</strong><span className="ml-2 text-muted-foreground">ID {account.id}</span>
                         {account.id === staff.id ? (
                           <Badge variant="ok" className="ml-1.5">
                             You
