@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Self-contained server for the Docker image.
   output: "standalone",
+  // Bundle the S3 SDK so the standalone server can load it without a hashed external alias.
+  transpilePackages: ["@aws-sdk/client-s3"],
   // Image paths are only known at run time, so the tracer copies the whole project
   // to be safe. The server needs none of these.
   outputFileTracingExcludes: {
