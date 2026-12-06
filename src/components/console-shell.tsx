@@ -28,6 +28,7 @@ const SECTIONS: { label: string; items: NavItem[] }[] = [
     label: "Storefront",
     items: [
       { href: "/", label: "Overview", icon: LayoutDashboardIcon, active: (path) => path === "/" },
+      { href: "/content", label: "Content archive", icon: ImageIcon, active: (path) => path === "/content" },
       { href: "/messages", label: "Messages", icon: MessageSquareIcon, active: (path) => path === "/messages" },
       { href: "/plans", label: "Plans", icon: Settings2Icon, active: (path) => path === "/plans" || path.startsWith("/plans/") },
       { href: "/upi", label: "UPI", icon: QrCodeIcon, active: (path) => path === "/upi" || path.startsWith("/upi/") },
