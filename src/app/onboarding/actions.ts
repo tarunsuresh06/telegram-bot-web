@@ -10,7 +10,7 @@ import { getGroupByChatId } from "@/lib/data/groups";
 import { saveMessages } from "@/lib/data/messages";
 import { createPlan, listAllPlans, updatePlan } from "@/lib/data/plans";
 import { completeOnboarding, setOnboardingStep } from "@/lib/data/settings";
-import { createUpiAccount, deleteUpiAccount, listUpiAccounts, updateUpiAccount } from "@/lib/data/upi";
+import { listUpiAccounts, updateUpiAccount } from "@/lib/data/upi";
 import { env } from "@/lib/env";
 import { setFlash } from "@/lib/flash";
 import {
@@ -28,7 +28,8 @@ import {
 import { adjacentStep, currentStep, onboardingGap } from "@/lib/onboarding";
 import { removeProofAndFile, saveProofUpload } from "@/lib/proof-upload";
 import { pyStrip } from "@/lib/py";
-import { deleteStoredFile, qrDir, readUpload, saveImage } from "@/lib/uploads";
+import { createUpiWithQr } from "@/lib/upi-upload";
+import { deleteStoredFile, readUpload, saveImage } from "@/lib/uploads";
 
 /** Runs only when the wizard is on `step`; a form from an older page just reloads the wizard. */
 async function onStep(step: OnboardingStep): Promise<void> {
@@ -68,28 +69,18 @@ export type UpiStepValues = { upiId: string; dailyPaymentLimit: string };
 /** _save_onboarding_upi: the wizard edits the first account, or creates it. */
 async function saveFirstUpi(upiId: string, limit: number | null, data: Uint8Array | null): Promise<void> {
   const [account] = await listUpiAccounts();
-  if (account) {
-    const qrPath = data ? await saveImage(data, qrDir(), `upi-${account.id}`) : account.qrPath;
-    const replaced = qrPath !== account.qrPath;
-    try {
-      await updateUpiAccount(account.id, upiId, qrPath, limit, { isActive: true });
-    } catch (error) {
-      if (replaced) await deleteStoredFile(qrPath, qrDir());
-      throw error;
-    }
-    if (replaced) await deleteStoredFile(account.qrPath, qrDir());
+  if (!account) {
+    await createUpiWithQr(upiId, limit, true, data);
     return;
   }
-  const created = await createUpiAccount(upiId, null, limit, { isActive: true });
-  if (!data) return;
-  let qrPath: string;
+  const qrPath = data ? await saveImage(data, "qr") : undefined;
   try {
-    qrPath = await saveImage(data, qrDir(), `upi-${created.id}`);
+    const updated = await updateUpiAccount(account.id, upiId, qrPath, limit, { isActive: true });
+    if (qrPath) await deleteStoredFile(updated.previousQrPath, "qr");
   } catch (error) {
-    await deleteUpiAccount(created.id);
+    if (qrPath) await deleteStoredFile(qrPath, "qr");
     throw error;
   }
-  await updateUpiAccount(created.id, upiId, qrPath, limit, { isActive: true });
 }
 
 export async function saveUpiStep(previous: FormState<UpiStepValues>, form: FormData): Promise<FormState<UpiStepValues>> {

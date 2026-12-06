@@ -117,35 +117,38 @@ export async function createUpiAccount(
   });
 }
 
-/** Replaces every field. Pass the current qrPath to keep the image. */
+/** Pass undefined to preserve the QR, or null to remove it. */
 export async function updateUpiAccount(
   accountId: number,
   upiId: string,
-  qrPath: string | null,
+  qrPath: string | null | undefined,
   dailyPaymentLimit: number | null,
   { isActive }: { isActive: boolean },
-): Promise<UpiAccount> {
+): Promise<UpiAccount & { previousQrPath: string | null }> {
   const text = checkedUpiId(upiId);
   checkLimit(dailyPaymentLimit);
   const now = pyIsoNow();
   return db().transaction(async (tx) => {
-    if (!(await loadUpi(tx, accountId))) throw new NotFoundError(String(accountId));
+    const [previous] = await tx.select({ qrPath: upiAccounts.qrPath }).from(upiAccounts)
+      .where(eq(upiAccounts.id, accountId)).for("update");
+    if (!previous) throw new NotFoundError(String(accountId));
     await tx
       .update(upiAccounts)
-      .set({ upiId: text, qrPath: qrPath || null, dailyPaymentLimit, isActive: isActive ? 1 : 0, updatedAt: now })
+      .set({ upiId: text, qrPath, dailyPaymentLimit, isActive: isActive ? 1 : 0, updatedAt: now })
       .where(eq(upiAccounts.id, accountId));
     const account = await loadUpi(tx, accountId);
     await mirrorPrimaryUpi(tx);
     if (!account) throw new NotFoundError(String(accountId));
-    return account;
+    return { ...account, previousQrPath: previous.qrPath };
   });
 }
 
 /** Deletes an account that was never assigned to a payment. Returns it as it was. */
 export async function deleteUpiAccount(accountId: number): Promise<UpiAccount> {
   return db().transaction(async (tx) => {
-    const account = await loadUpi(tx, accountId);
-    if (!account) throw new NotFoundError(String(accountId));
+    const [row] = await tx.select().from(upiAccounts).where(eq(upiAccounts.id, accountId)).for("update");
+    if (!row) throw new NotFoundError(String(accountId));
+    const account = toUpi(row);
     const [used] = await tx.select({ total: count() }).from(purchases).where(eq(purchases.upiAccountId, accountId));
     if (Number(used?.total ?? 0) > 0) {
       throw new UserError(`${account.upiId} has a payment, so it cannot be deleted. Turn off Active to hide it.`);
