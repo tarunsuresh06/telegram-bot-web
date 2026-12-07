@@ -1,4 +1,18 @@
 import "server-only";
+
+import { gate } from "@/lib/auth/gate";
+import { BackendUnavailable } from "@/lib/data/errors";
+
+export async function mediaRoute(load: () => Promise<Response>): Promise<Response> {
+  try {
+    await gate("media");
+    return await load();
+  } catch (error) {
+    if (!(error instanceof BackendUnavailable)) throw error;
+    return new Response(error.message, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
+}
+
 export function notFoundResponse(): Response {
   return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }

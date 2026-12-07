@@ -11,11 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { gate } from "@/lib/auth/gate";
-import { ticketAutoClosedText } from "@/lib/bot-texts";
 import { MAX_TICKET_AUTO_CLOSE_DAYS } from "@/lib/constants";
 import { ticketAutoCloseDays } from "@/lib/data/settings";
 import { listSupportCategories } from "@/lib/data/support";
-import { closeInactiveTickets, listTickets, type TicketStatus } from "@/lib/data/tickets";
+import { listTickets, type TicketStatus } from "@/lib/data/tickets";
 import { displayUser, stamp } from "@/lib/format";
 import { addCategory, deleteCategory, saveAutoClose, saveCategory } from "./actions";
 
@@ -29,12 +28,11 @@ const FILTERS: { status: TicketStatus; label: string; href: string }[] = [
 ];
 
 export default async function SupportPage({ searchParams }: PageProps<"/support">) {
-  await gate("console");
-  await closeInactiveTickets(ticketAutoClosedText);
+  const { id: actor } = await gate("console");
   const requested = (await searchParams).status;
   const status: TicketStatus = requested === "closed" || requested === "all" ? requested : "open";
   const [rows, categories, autoCloseDays] = await Promise.all([
-    listTickets(status),
+    listTickets(status, actor),
     listSupportCategories(),
     ticketAutoCloseDays(),
   ]);

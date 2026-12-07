@@ -1,31 +1,27 @@
 import "server-only";
 
-import { MAX_PROOF_IMAGES } from "./constants";
-import { UserError } from "./data/errors";
-import { addProof, listProofImages, removeProof } from "./data/proofs";
-import { deleteStoredFile, readUpload, saveImage } from "./uploads";
+import { NotFoundError, UserError } from "./data/errors";
+import { removeProof } from "./data/proofs";
+import { readUpload, uploadImage } from "./uploads";
 
-/** _save_proof_upload: stores the posted `proof` image. Returns an error to show, or null. */
-export async function saveProofUpload(form: FormData): Promise<string | null> {
-  if ((await listProofImages()).length >= MAX_PROOF_IMAGES) return `At most ${MAX_PROOF_IMAGES} proof images are allowed.`;
+export async function saveProofUpload(form: FormData, actor: number): Promise<string | null> {
   const data = await readUpload(form.get("proof"));
-  if (!data) return "Choose an image to upload.";
-  let stored: string | null = null;
+  if (!data) return "Choose a proof image to upload.";
   try {
-    stored = await saveImage(data, "proofs");
-    await addProof(stored);
+    if (!(await uploadImage(data, "proofs", actor))) throw new Error("Proof upload endpoint unavailable.");
+    return null;
   } catch (error) {
-    if (stored) await deleteStoredFile(stored, "proofs");
-    if (!(error instanceof UserError)) throw error;
-    return error.message;
+    if (error instanceof UserError) return error.message;
+    throw error;
   }
-  return null;
 }
 
-/** Removes a proof and its file. False when it was already gone. */
-export async function removeProofAndFile(proofId: number): Promise<boolean> {
-  const stored = await removeProof(proofId);
-  if (stored === null) return false;
-  await deleteStoredFile(stored, "proofs");
-  return true;
+export async function removeProofImage(proofId: number, actor: number): Promise<boolean> {
+  try {
+    await removeProof(proofId, actor);
+    return true;
+  } catch (error) {
+    if (error instanceof NotFoundError) return false;
+    throw error;
+  }
 }

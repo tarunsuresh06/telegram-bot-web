@@ -11,14 +11,14 @@ import { field, limitedText } from "@/lib/forms";
 import { pyStrip } from "@/lib/py";
 
 export async function saveGroupTitle(groupId: number, form: FormData): Promise<void> {
-  await gate("console");
+  const { id: actor } = await gate("console");
   const title = limitedText(field(form, "title"), LIMITS.groupTitle, "Group title");
   if (!title.ok) {
     await setFlash("error", title.error);
     redirect("/");
   }
   try {
-    await renameGroup(groupId, pyStrip(title.value));
+    await renameGroup(groupId, pyStrip(title.value), actor);
   } catch (error) {
     if (error instanceof NotFoundError) notFound();
     throw error;

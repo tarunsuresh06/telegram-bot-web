@@ -271,6 +271,7 @@ test("set up the shop and use every page", async ({ page, browser }) => {
     const qr = await page.request.get("/media/qr");
     expect(qr.status()).toBe(200);
     expect(qr.headers()["content-type"]).toBe("image/png");
+    expect(await qr.body()).toEqual(PNG);
     expect(qr.headers()["cache-control"]).toBe("private, no-cache");
   });
 
@@ -330,12 +331,15 @@ test("set up the shop and use every page", async ({ page, browser }) => {
 
   await test.step("files land where the bot reads them", async () => {
     const [upi] = await sql<{ qr_path: string }>("select qr_path from upi_accounts");
-    expect(upi.qr_path).toMatch(/^data\/qr\/upi-\d+\.png$/);
+    expect(upi.qr_path).toMatch(/^s3:qr\/[0-9a-f]{32}\.png$/);
     const [settings] = await sql<{ upi_id: string; upi_qr_path: string; onboarding_complete: number }>(
       "select upi_id, upi_qr_path, onboarding_complete from settings",
     );
     expect(settings).toEqual({ upi_id: "shop@upi", upi_qr_path: upi.qr_path, onboarding_complete: 1 });
-    const proofs = await sql<{ file_path: string }>("select file_path from proof_images");
-    expect(proofs[0].file_path).toMatch(/^data\/proofs\/[0-9a-f]{16}\.png$/);
+    const proofs = await sql<{ id: number; file_path: string }>("select id, file_path from proof_images");
+    expect(proofs[0].file_path).toMatch(/^s3:proofs\/[0-9a-f]{32}\.png$/);
+    const proof = await page.request.get(`/media/proofs/${proofs[0].id}`);
+    expect(proof.status()).toBe(200);
+    expect(await proof.body()).toEqual(PNG);
   });
 });

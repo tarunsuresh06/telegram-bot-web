@@ -70,7 +70,7 @@ function SlotMeter({ used }: { used: number }) {
 
 export default async function OnboardingPage() {
   const staff = await gate("onboarding");
-  const step = await currentStep();
+  const step = await currentStep(staff.id);
   const [messages, plans, proofRows, accounts, settings] = await Promise.all([
     listMessages(),
     listAllPlans(),
@@ -80,10 +80,10 @@ export default async function OnboardingPage() {
   ]);
   const plan = plans[0] ?? null;
   const group = plan?.groupChatId != null ? await getGroupByChatId(plan.groupChatId) : null;
-  const proofs = await Promise.all(proofRows.map(async (image) => ({ image, exists: await fileExists(image.filePath) })));
+  const proofs = await Promise.all(proofRows.map(async (image) => ({ image, exists: await fileExists(image.filePath, "proofs") })));
   const firstUpi = accounts[0] ?? null;
   const upiLimit = firstUpi?.dailyPaymentLimit ?? null;
-  const qrReady = firstUpi !== null && (await fileExists(firstUpi.qrPath));
+  const qrReady = firstUpi !== null && (await fileExists(firstUpi.qrPath, "qr"));
 
   return (
     <AuthShell wide staff={staff}>

@@ -35,7 +35,7 @@ async function currentStaff(): Promise<StaffAccount | null> {
 export async function gate(area: "setup" | "login"): Promise<null>;
 export async function gate(area: "onboarding" | "console" | "media"): Promise<StaffAccount>;
 export async function gate(area: Area): Promise<StaffAccount | null> {
-  // Every answer depends on the database and the session, so nothing gated may be
+  // Every answer depends on the backend and the session, so nothing gated may be
   // prerendered at build time (a redirect would be frozen into the build).
   await connection();
   if ((await countStaff()) === 0) {

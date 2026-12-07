@@ -1,18 +1,10 @@
-# The admin panel only. PostgreSQL and the bot run as separate services.
-# Point DATABASE_URL in .env at the bot's database, e.g.
-# postgresql://postgres:<password>@host.docker.internal:5432/telegram_bot
+# Point BACKEND_API_URL at the private backend origin.
 services:
   web:
     build: .
     env_file: .env
-    environment:
-      FILES_ROOT: /app
-      DATA_DIR: /app/data
     ports:
       - "${WEB_PORT:-8080}:3000"
-    volumes:
-      # Legacy uploads only. New media lives in MinIO.
-      - ${BOT_DATA_DIR:-../telegram-bot/data}:/app/data
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped

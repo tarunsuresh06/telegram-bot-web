@@ -40,9 +40,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# drizzle-kit pull output (copy changes into src/lib/db/schema.ts by hand)
-/.drizzle-pull/
-
 # keep the example env; local test artifacts
 !.env.example
 /test-results/

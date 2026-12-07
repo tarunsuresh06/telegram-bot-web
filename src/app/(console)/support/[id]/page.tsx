@@ -9,10 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { gate } from "@/lib/auth/gate";
-import { ticketAutoClosedText } from "@/lib/bot-texts";
 import { TICKET_MESSAGE_LIMIT } from "@/lib/constants";
-import { closeInactiveTickets, getTicket, listTicketMessages } from "@/lib/data/tickets";
-import { getUser } from "@/lib/data/users";
+import { getTicket, getTicketBuyer, listTicketMessages } from "@/lib/data/tickets";
 import { displayUser, stamp } from "@/lib/format";
 import { routeId } from "@/lib/route-id";
 import { cn } from "@/lib/utils";
@@ -23,12 +21,11 @@ export async function generateMetadata({ params }: PageProps<"/support/[id]">): 
 }
 
 export default async function TicketPage({ params }: PageProps<"/support/[id]">) {
-  await gate("console");
+  const { id: actor } = await gate("console");
   const ticketId = routeId((await params).id);
-  await closeInactiveTickets(ticketAutoClosedText);
-  const ticket = await getTicket(ticketId);
+  const ticket = await getTicket(ticketId, actor);
   if (!ticket) notFound();
-  const [buyer, messages] = await Promise.all([getUser(ticket.userId), listTicketMessages(ticketId)]);
+  const [buyer, messages] = await Promise.all([getTicketBuyer(ticketId, actor), listTicketMessages(ticketId, actor)]);
   const who = buyer ? displayUser(buyer) : `User ${ticket.userId}`;
   const open = ticket.status === "open";
 

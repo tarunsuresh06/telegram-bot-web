@@ -10,19 +10,14 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run test/unit",
-    "test:db": "vitest run test/db",
-    "test:e2e": "playwright test",
-    "db:pull": "drizzle-kit pull"
+    "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1185.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
-    "drizzle-orm": "^0.45.4",
     "jose": "^6.2.19",
     "lucide-react": "^1.87.0",
     "next": "16.5.0",
-    "pg": "^8.23.1",
     "radix-ui": "^1.8.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -38,12 +33,12 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "pg": "^8.23.1"
   },
   "packageManager": "pnpm@11.9.0"
 }

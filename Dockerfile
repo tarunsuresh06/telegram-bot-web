@@ -13,30 +13,20 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 FROM base AS build
 COPY --from=deps /src/node_modules ./node_modules
 COPY . .
-# Every page is rendered per request, so the build needs no database.
+# The build needs no runtime credentials.
 RUN pnpm build
 
 FROM node:24-slim AS runtime
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
-    HOSTNAME=0.0.0.0 \
-    FILES_ROOT=/app \
-    DATA_DIR=/app/data
+    HOSTNAME=0.0.0.0
 WORKDIR /app
 
 # The standalone server, its traced dependencies, and the static assets it serves.
 COPY --from=build --chown=node:node /src/.next/standalone ./
 COPY --from=build --chown=node:node /src/.next/static ./.next/static
 
-# data/ is the bot's shared folder, mounted over this one. The node user has
-# uid 1000, the same as the bot's app user, so both can write there.
-# The process starts as root only long enough to give a mounted data volume to
-# uid 1000. The entrypoint then runs the server as that user.
-COPY scripts/docker-entrypoint.mjs /usr/local/bin/docker-entrypoint.mjs
-RUN mkdir -p /app/data/qr /app/data/proofs && chown -R node:node /app/data
-
-USER root
+USER node
 EXPOSE 3000
-ENTRYPOINT ["node", "/usr/local/bin/docker-entrypoint.mjs"]
-CMD ["server.js"]
+CMD ["node", "server.js"]

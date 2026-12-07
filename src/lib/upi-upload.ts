@@ -1,14 +1,14 @@
 import "server-only";
 
-import { createUpiAccount } from "@/lib/data/upi";
-import { deleteStoredFile, saveImage } from "@/lib/uploads";
+import { saveUpiAccount } from "@/lib/data/upi";
+import { uploadImage } from "@/lib/uploads";
 
-export async function createUpiWithQr(upiId: string, limit: number | null, isActive: boolean, data: Uint8Array | null) {
-  const qrPath = data ? await saveImage(data, "qr") : null;
-  try {
-    return await createUpiAccount(upiId, qrPath, limit, { isActive });
-  } catch (error) {
-    await deleteStoredFile(qrPath, "qr");
-    throw error;
-  }
+export async function saveUpiWithQr(
+  upiId: string, dailyPaymentLimit: number | null, isActive: boolean,
+  data: Uint8Array | null, actor: number, id?: number,
+) {
+  const uploaded = data ? await uploadImage(data, "qr", actor) : null;
+  if (data && !uploaded) throw new Error("QR upload endpoint unavailable.");
+  const qrPath: string | undefined = uploaded ? await uploaded.json() : undefined;
+  return saveUpiAccount({ upiId, dailyPaymentLimit, isActive, qrPath }, actor, id);
 }

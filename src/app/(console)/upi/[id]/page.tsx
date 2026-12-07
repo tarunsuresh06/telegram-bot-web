@@ -24,7 +24,7 @@ export default async function EditUpiPage({ params }: PageProps<"/upi/[id]">) {
   await gate("console");
   const account = await getUpiAccount(routeId((await params).id));
   if (!account) notFound();
-  const qrReady = await fileExists(account.qrPath);
+  const qrReady = await fileExists(account.qrPath, "qr");
   return (
     <>
       <Flash />

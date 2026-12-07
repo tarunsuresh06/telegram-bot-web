@@ -1,29 +1,35 @@
-// Creates a fresh database and files root for the end-to-end run. The web server
-// command runs this first, because the app checks the schema revision on start.
-import { mkdir, readFile, rm } from "node:fs/promises";
-import path from "node:path";
+// Run the backend migration command against a fresh, pre-created disposable database.
+import { execFileSync } from "node:child_process";
 import pg from "pg";
 
-const url = process.env.DATABASE_URL;
-const filesRoot = process.env.FILES_ROOT;
-if (!url || !filesRoot) throw new Error("DATABASE_URL and FILES_ROOT must be set.");
-
-const name = decodeURIComponent(new URL(url).pathname.slice(1));
-if (!/_e2e$/.test(name)) throw new Error(`Refusing to reset ${name}: the e2e database name must end in _e2e.`);
-
-const admin = new URL(url);
-admin.pathname = "/postgres";
-const server = new pg.Client({ connectionString: admin.toString() });
-await server.connect();
-await server.query(`drop database if exists "${name}" with (force)`);
-await server.query(`create database "${name}"`);
-await server.end();
+const { E2E_DATABASE_URL: url, TEST_MIGRATION_PYTHON: python } = process.env;
+if (!url || !python) throw new Error("Set E2E_DATABASE_URL and TEST_MIGRATION_PYTHON.");
+const database = new URL(url);
+if (!["127.0.0.1", "localhost", "[::1]"].includes(database.hostname) ||
+    !/^\/[a-z0-9_]+_e2e$/.test(database.pathname)) {
+  throw new Error("Use a disposable loopback database whose name ends in _e2e.");
+}
 
 const client = new pg.Client({ connectionString: url });
 await client.connect();
-await client.query(await readFile(path.join(import.meta.dirname, "..", "schema.sql"), "utf8"));
-await client.end();
+try {
+  const result = await client.query("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'");
+  if (result.rows[0].count !== "0") throw new Error("The E2E database must start empty.");
+} finally {
+  await client.end();
+}
 
-await rm(filesRoot, { recursive: true, force: true });
-await mkdir(path.join(filesRoot, "data"), { recursive: true });
-console.log(`Prepared ${name} and ${filesRoot}`);
+execFileSync(python, ["-I", "-m", "telegram_backend.migrate"], {
+  env: { ...process.env, MIGRATION_DATABASE_URL: url },
+  stdio: "inherit",
+});
+const migrated = new pg.Client({ connectionString: url });
+await migrated.connect();
+try {
+  const { rows } = await migrated.query("SELECT version_num FROM alembic_version");
+  if (rows.length !== 1 || rows[0].version_num !== "0005") {
+    throw new Error("The installed backend must migrate the fixture to revision 0005.");
+  }
+} finally {
+  await migrated.end();
+}

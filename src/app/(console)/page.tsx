@@ -10,14 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { gate } from "@/lib/auth/gate";
-import { ticketAutoClosedText } from "@/lib/bot-texts";
 import { BOT_IN_GROUP, PLACEHOLDER_GROUP_IDS } from "@/lib/constants";
 import { listGroups } from "@/lib/data/groups";
 import { listMessages } from "@/lib/data/messages";
 import { listAllPlans } from "@/lib/data/plans";
 import { listProofImages } from "@/lib/data/proofs";
 import { ticketAutoCloseDays } from "@/lib/data/settings";
-import { closeInactiveTickets, countOpenTickets } from "@/lib/data/tickets";
+import { countOpenTickets } from "@/lib/data/tickets";
 import { listUpiUsage } from "@/lib/data/upi";
 import { plural } from "@/lib/format";
 import { fileExists } from "@/lib/uploads";
@@ -26,15 +25,14 @@ import { saveGroupTitle } from "./overview-actions";
 export const metadata: Metadata = { title: "Overview" };
 
 export default async function OverviewPage() {
-  await gate("console");
-  await closeInactiveTickets(ticketAutoClosedText);
+  const { id: actor } = await gate("console");
   const [messages, plans, groupRows, upiAccounts, proofRows, openTickets, autoCloseDays] = await Promise.all([
     listMessages(),
     listAllPlans(),
     listGroups(),
     listUpiUsage(),
     listProofImages(),
-    countOpenTickets(),
+    countOpenTickets(actor),
     ticketAutoCloseDays(),
   ]);
   const groups = groupRows.map((group) => ({
@@ -42,7 +40,7 @@ export default async function OverviewPage() {
     plans: plans.filter((plan) => plan.groupChatId === group.chatId).map((plan) => plan.name),
     placeholder: PLACEHOLDER_GROUP_IDS.has(group.chatId),
   }));
-  const proofs = await Promise.all(proofRows.map(async (image) => ({ image, exists: await fileExists(image.filePath) })));
+  const proofs = await Promise.all(proofRows.map(async (image) => ({ image, exists: await fileExists(image.filePath, "proofs") })));
   const activeUpi = upiAccounts.filter((item) => item.account.isActive);
   const activePlans = plans.filter((plan) => plan.isActive).length;
   const placeholderGroups = groups.filter((item) => item.placeholder).length;

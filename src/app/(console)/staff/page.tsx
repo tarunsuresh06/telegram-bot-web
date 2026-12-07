@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Staff" };
 
 export default async function StaffPage() {
   const staff = await gate("console");
-  const accounts = await listStaff();
+  const accounts = await listStaff(staff.id);
   return (
     <>
       <Flash />

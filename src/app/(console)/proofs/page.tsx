@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Proofs" };
 export default async function ProofsPage() {
   await gate("console");
   const images = await listProofImages();
-  const proofs = await Promise.all(images.map(async (image) => ({ image, exists: await fileExists(image.filePath) })));
+  const proofs = await Promise.all(images.map(async (image) => ({ image, exists: await fileExists(image.filePath, "proofs") })));
   const used = proofs.length;
   return (
     <>

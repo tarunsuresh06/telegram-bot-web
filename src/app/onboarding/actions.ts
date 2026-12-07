@@ -10,7 +10,7 @@ import { getGroupByChatId } from "@/lib/data/groups";
 import { saveMessages } from "@/lib/data/messages";
 import { createPlan, listAllPlans, updatePlan } from "@/lib/data/plans";
 import { completeOnboarding, setOnboardingStep } from "@/lib/data/settings";
-import { listUpiAccounts, updateUpiAccount } from "@/lib/data/upi";
+import { listUpiAccounts } from "@/lib/data/upi";
 import { env } from "@/lib/env";
 import { setFlash } from "@/lib/flash";
 import {
@@ -25,30 +25,31 @@ import {
   type MessageBodies,
   type PostedPlan,
 } from "@/lib/forms";
-import { adjacentStep, currentStep, onboardingGap } from "@/lib/onboarding";
-import { removeProofAndFile, saveProofUpload } from "@/lib/proof-upload";
+import { adjacentStep, currentStep } from "@/lib/onboarding";
+import { removeProofImage, saveProofUpload } from "@/lib/proof-upload";
 import { pyStrip } from "@/lib/py";
-import { createUpiWithQr } from "@/lib/upi-upload";
-import { deleteStoredFile, readUpload, saveImage } from "@/lib/uploads";
+import { saveUpiWithQr } from "@/lib/upi-upload";
+import { readUpload } from "@/lib/uploads";
 
 /** Runs only when the wizard is on `step`; a form from an older page just reloads the wizard. */
-async function onStep(step: OnboardingStep): Promise<void> {
-  await gate("onboarding");
-  if ((await currentStep()) !== step) redirect("/onboarding");
+async function onStep(step: OnboardingStep): Promise<number> {
+  const { id: actor } = await gate("onboarding");
+  if ((await currentStep(actor)) !== step) redirect("/onboarding");
+  return actor;
 }
 
-async function advance(step: OnboardingStep): Promise<never> {
-  await setOnboardingStep(step);
+async function advance(step: OnboardingStep, actor: number): Promise<never> {
+  await setOnboardingStep(step, actor);
   redirect("/onboarding");
 }
 
 export async function onboardingBack(): Promise<void> {
-  await gate("onboarding");
-  await advance(adjacentStep(await currentStep(), -1));
+  const { id: actor } = await gate("onboarding");
+  await advance(adjacentStep(await currentStep(actor), -1), actor);
 }
 
 export async function saveMessagesStep(previous: FormState<MessageBodies>, form: FormData): Promise<FormState<MessageBodies>> {
-  await onStep("messages");
+  const actor = await onStep("messages");
   const bodies = messageBodies(form);
   if (!bodies.ok) return failed(previous, bodies.error, postedMessages(form));
   const welcome = pyStrip(bodies.value.welcome);
@@ -60,47 +61,32 @@ export async function saveMessagesStep(previous: FormState<MessageBodies>, form:
     short_info: shortInfo,
     approved: pyStrip(bodies.value.approved),
     rejected: pyStrip(bodies.value.rejected),
-  });
-  return advance("upi");
+  }, actor);
+  return advance("upi", actor);
 }
 
 export type UpiStepValues = { upiId: string; dailyPaymentLimit: string };
 
 /** _save_onboarding_upi: the wizard edits the first account, or creates it. */
-async function saveFirstUpi(upiId: string, limit: number | null, data: Uint8Array | null): Promise<void> {
-  const [account] = await listUpiAccounts();
-  if (!account) {
-    await createUpiWithQr(upiId, limit, true, data);
-    return;
-  }
-  const qrPath = data ? await saveImage(data, "qr") : undefined;
-  try {
-    const updated = await updateUpiAccount(account.id, upiId, qrPath, limit, { isActive: true });
-    if (qrPath) await deleteStoredFile(updated.previousQrPath, "qr");
-  } catch (error) {
-    if (qrPath) await deleteStoredFile(qrPath, "qr");
-    throw error;
-  }
-}
-
 export async function saveUpiStep(previous: FormState<UpiStepValues>, form: FormData): Promise<FormState<UpiStepValues>> {
-  await onStep("upi");
+  const actor = await onStep("upi");
   const posted = { upiId: text(form, "upi_id"), dailyPaymentLimit: text(form, "daily_payment_limit") };
   const upiId = limitedText(field(form, "upi_id"), LIMITS.upiId, "UPI ID");
   if (!upiId.ok || !pyStrip(upiId.value)) return failed(previous, upiId.ok ? "Enter the UPI ID." : upiId.error, posted);
   const limit = optionalPaymentLimit(field(form, "daily_payment_limit"));
   if (!limit.ok) return failed(previous, limit.error, { ...posted, upiId: upiId.value });
   try {
-    await saveFirstUpi(pyStrip(upiId.value), limit.value, await readUpload(form.get("qr")));
+    const [account] = await listUpiAccounts();
+    await saveUpiWithQr(pyStrip(upiId.value), limit.value, true, await readUpload(form.get("qr")), actor, account?.id);
   } catch (error) {
     if (error instanceof UserError) return failed(previous, error.message, { ...posted, upiId: upiId.value });
     throw error;
   }
-  return advance("plan");
+  return advance("plan", actor);
 }
 
 export async function savePlanStep(previous: FormState<PostedPlan>, form: FormData): Promise<FormState<PostedPlan>> {
-  await onStep("plan");
+  const actor = await onStep("plan");
   // The wizard sets up one active plan, first in the list.
   const posted = new FormData();
   for (const key of ["name", "description", "price_inr", "known_group", "group_chat_id", "group_title"]) {
@@ -119,42 +105,40 @@ export async function savePlanStep(previous: FormState<PostedPlan>, form: FormDa
   }
   const [existing] = await listAllPlans();
   try {
-    if (existing) await updatePlan(existing.id, { ...parsed.value, isActive: true });
-    else await createPlan({ ...parsed.value, isActive: true });
+    if (existing) await updatePlan(existing.id, { ...parsed.value, isActive: true }, actor);
+    else await createPlan({ ...parsed.value, isActive: true }, actor);
   } catch (error) {
     if (error instanceof UserError) return failed(previous, error.message, postedPlan(form));
     throw error;
   }
-  return advance("proofs");
+  return advance("proofs", actor);
 }
 
 export async function uploadProofStep(form: FormData): Promise<void> {
-  await onStep("proofs");
-  const error = await saveProofUpload(form);
+  const actor = await onStep("proofs");
+  const error = await saveProofUpload(form, actor);
   await setFlash(error ? "error" : "ok", error ?? "Proof image added.");
   redirect("/onboarding");
 }
 
 export async function removeProofStep(proofId: number): Promise<void> {
-  await onStep("proofs");
-  if (await removeProofAndFile(proofId)) await setFlash("ok", "Proof image removed.");
+  const actor = await onStep("proofs");
+  if (await removeProofImage(proofId, actor)) await setFlash("ok", "Proof image removed.");
   redirect("/onboarding");
 }
 
 export async function proofsNext(): Promise<void> {
-  await onStep("proofs");
-  await advance("review");
+  const actor = await onStep("proofs");
+  await advance("review", actor);
 }
 
 export async function openShop(): Promise<void> {
-  await onStep("review");
-  const gap = await onboardingGap();
+  const actor = await onStep("review");
+  const gap = await completeOnboarding(actor);
   if (gap) {
-    await setOnboardingStep(gap);
     await setFlash("error", "Finish the earlier step before opening the shop.");
     redirect("/onboarding");
   }
-  await completeOnboarding();
   await setFlash("ok", "The shop is open. Buyers see this on their next message.");
   redirect("/");
 }
